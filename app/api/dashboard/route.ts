@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 
+export const dynamic = 'force-dynamic';
+
 const FALLBACK_DATA = {
   metrics: {
     gmv: 0,
@@ -28,7 +30,6 @@ function decryptData(encryptedData: string, key: string): any {
     throw new Error('Invalid or missing APP_SECRET for decryption (must be 32 chars)');
   }
 
-  // Use a 16-byte zero IV as per standard/original code
   const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(key, 'utf8'), Buffer.alloc(16, 0));
   let decrypted = decipher.update(encryptedData, 'base64', 'utf8');
   decrypted += decipher.final('utf8');
@@ -36,7 +37,7 @@ function decryptData(encryptedData: string, key: string): any {
   return JSON.parse(decrypted);
 }
 
-export async function GET(_request: Request) {
+export async function GET() {
   try {
     const appKey = process.env.APP_KEY;
     const appSecret = process.env.APP_SECRET;
@@ -46,7 +47,6 @@ export async function GET(_request: Request) {
     }
 
     const apiUrl = 'https://bx.anyfit.cc/api';
-
     const publicParams = {
       method: 'vdian.data.business.get',
       access_token: appKey,
@@ -55,14 +55,19 @@ export async function GET(_request: Request) {
     };
 
     const param = {};
-
     const body = `param=${encodeURIComponent(JSON.stringify(param))}&public=${encodeURIComponent(JSON.stringify(publicParams))}`;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
 
     const response = await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body
+      body,
+      signal: controller.signal
     });
+
+    clearTimeout(timeoutId);
 
     if (!response.ok) {
       throw new Error(`Third-party API request failed with status: ${response.status}`);
@@ -99,10 +104,9 @@ export async function GET(_request: Request) {
       }
     };
 
-    return NextResponse.json(formattedData);
+    return NextResponse.json(formattedData, { status: 200 });
   } catch (error) {
     console.error('Failed to fetch or process dashboard data:', error);
-    // Return FALLBACK_DATA with 200 OK so the frontend does not crash
     return NextResponse.json(FALLBACK_DATA, { status: 200 });
   }
 }
